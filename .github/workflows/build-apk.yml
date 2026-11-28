@@ -402,17 +402,20 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
-      - name: بناء وتوقيع التطبيق (تلقائياً)
+      - name: بناء وتوقيع التطبيق
         run: |
           cd BarhimPro
-          
-          # إنشاء مفتاح توقيع مؤقت (للتجربة)
-          keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias barhim -storepass barhim123 -keypass barhim123 -dname "CN=Barhim, OU=Dev, O=Barhim, L=Yemen, S=Sanaa, C=YE"
-          
-          # بناء APK
-          gradle assembleRelease
-          
-          # توقيع APK
+
+          # 1. إجبار Gradle Wrapper على إصدار 8.2 المتوافق مع AGP 8.2.2
+          gradle wrapper --gradle-version 8.2
+
+          # 2. إنشاء مفتاح توقيع مؤقت
+          keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias barhim -storepass barhim123 -keypass barhim123 -dname "CN=Barhim, OU=Dev, O=Barhim, L=Yemen, ST=Sanaa, C=YE"
+
+          # 3. البناء باستخدام الـ Wrapper (وليس gradle النظام)
+          ./gradlew assembleRelease
+
+          # 4. توقيع APK
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name "apksigner" | head -1)
           APK_PATH=$(find . -path "*/build/outputs/apk/release/*.apk" | head -1)
           $APKSIGNER sign --ks release.jks --ks-pass pass:barhim123 --key-pass pass:barhim123 --ks-key-alias barhim --out signed-app.apk "$APK_PATH"
@@ -420,9 +423,7 @@ jobs:
 
       - name: ضغط السورس والأبك
         run: |
-          # ضغط مجلد المشروع
           zip -r BarhimPro-Source.zip BarhimPro/
-          # نسخ الـ APK الموقّع
           find BarhimPro -name "*.apk" -exec cp {} BarhimPro-App.apk \;
 
       - name: رفع الملفات النهائية
