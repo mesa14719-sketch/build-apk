@@ -1,4 +1,4 @@
-name: بناء برهيم برو من الصفر
+name: بناء برهيم برو الاحترافي
 
 on:
   workflow_dispatch:
@@ -17,6 +17,7 @@ jobs:
           mkdir -p BarhimPro/app/src/main/java/com/example/barhimpro
           mkdir -p BarhimPro/app/src/main/res/layout
           mkdir -p BarhimPro/app/src/main/res/values
+          mkdir -p BarhimPro/app/src/main/res/drawable
 
       - name: كتابة ملفات Gradle
         run: |
@@ -100,14 +101,17 @@ jobs:
           cat > BarhimPro/app/src/main/res/values/colors.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <color name="primary">#0D47A1</color>
-              <color name="primary_dark">#0A347A</color>
-              <color name="accent">#29B6F6</color>
-              <color name="bg">#121212</color>
-              <color name="card_bg">#1E1E2A</color>
+              <color name="primary">#1565C0</color>
+              <color name="primary_dark">#0D47A1</color>
+              <color name="accent">#00E5FF</color>
+              <color name="bg">#0A0E17</color>
+              <color name="card_bg">#161B26</color>
               <color name="text_primary">#FFFFFF</color>
-              <color name="text_secondary">#B0B0C0</color>
-              <color name="success">#4CAF50</color>
+              <color name="text_secondary">#90A4AE</color>
+              <color name="success">#00E676</color>
+              <color name="warning">#FFC400</color>
+              <color name="danger">#FF1744</color>
+              <color name="master_bg">#1A237E</color>
           </resources>
           EOF
 
@@ -124,55 +128,97 @@ jobs:
                   <item name="colorPrimaryDark">@color/primary_dark</item>
                   <item name="colorAccent">@color/accent</item>
                   <item name="android:windowBackground">@color/bg</item>
+                  <item name="android:statusBarColor">@color/primary_dark</item>
               </style>
           </resources>
           EOF
 
+          # واجهة رئيسية محسنة
           cat > BarhimPro/app/src/main/res/layout/activity_main.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+          <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:layout_width="match_parent" android:layout_height="match_parent"
-              android:orientation="vertical" android:background="@color/bg" android:padding="16dp">
-              <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                  android:text="برهيم برو" android:textColor="@color/text_primary"
-                  android:textSize="26sp" android:textStyle="bold" android:gravity="center"/>
-              <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                  android:text="كاشف دوال الاشتراك" android:textColor="@color/accent"
-                  android:textSize="14sp" android:gravity="center" android:layout_marginBottom="20dp"/>
-              <com.google.android.material.button.MaterialButton
-                  android:id="@+id/btnSelectApk" android:layout_width="match_parent"
-                  android:layout_height="56dp" android:text="اختر ملف APK للتحليل"
-                  android:backgroundTint="@color/primary" android:textColor="@color/text_primary"/>
-              <TextView android:id="@+id/tvStatus" android:layout_width="match_parent"
-                  android:layout_height="wrap_content" android:text="جاهز للتحليل"
-                  android:textColor="@color/text_secondary" android:gravity="center" android:layout_marginTop="12dp"/>
-              <androidx.recyclerview.widget.RecyclerView
-                  android:id="@+id/recyclerView" android:layout_width="match_parent"
-                  android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="16dp"/>
-          </LinearLayout>
+              android:background="@color/bg">
+              
+              <com.google.android.material.appbar.MaterialToolbar
+                  android:id="@+id/toolbar"
+                  android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+                  android:background="@color/primary" />
+
+              <LinearLayout
+                  android:layout_below="@id/toolbar"
+                  android:layout_width="match_parent" android:layout_height="match_parent"
+                  android:orientation="vertical" android:padding="16dp">
+
+                  <TextView
+                      android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:text="محلل الاشتراكات المتقدم"
+                      android:textColor="@color/accent" android:textSize="14sp"
+                      android:gravity="center" android:layout_marginBottom="10dp"/>
+
+                  <com.google.android.material.button.MaterialButton
+                      android:id="@+id/btnSelectApk" android:layout_width="match_parent"
+                      android:layout_height="56dp" android:text="تحميل ملف APK للتحليل"
+                      android:textSize="16sp" android:backgroundTint="@color/primary"
+                      android:textColor="@color/text_primary" app:cornerRadius="12dp"
+                      xmlns:app="http://schemas.android.com/apk/res-auto"/>
+
+                  <TextView
+                      android:id="@+id/tvProgress"
+                      android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:text="بانتظار التحميل..." android:textColor="@color/text_secondary"
+                      android:gravity="center" android:layout_marginTop="12dp" />
+
+                  <ProgressBar
+                      android:id="@+id/progressBar"
+                      style="?android:attr/progressBarStyleHorizontal"
+                      android:layout_width="match_parent" android:layout_height="8dp"
+                      android:layout_marginTop="8dp" android:progressTint="@color/accent"
+                      android:visibility="gone" />
+
+                  <androidx.recyclerview.widget.RecyclerView
+                      android:id="@+id/recyclerView"
+                      android:layout_width="match_parent" android:layout_height="0dp"
+                      android:layout_weight="1" android:layout_marginTop="16dp" />
+              </LinearLayout>
+          </RelativeLayout>
           EOF
 
+          # واجهة عناصر النتائج (تفرق بين الدالة الرئيسية والدوال الفرعية)
           cat > BarhimPro/app/src/main/res/layout/item_result.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
               xmlns:app="http://schemas.android.com/apk/res-auto"
               android:layout_width="match_parent" android:layout_height="wrap_content"
-              android:layout_marginBottom="10dp" app:cardBackgroundColor="@color/card_bg"
+              android:layout_marginBottom="12dp" app:cardBackgroundColor="@color/card_bg"
               app:cardCornerRadius="12dp" app:cardElevation="4dp">
               <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                   android:orientation="vertical" android:padding="14dp">
+
                   <TextView android:id="@+id/tvClassName" android:layout_width="match_parent"
-                      android:layout_height="wrap_content" android:textColor="@color/accent"
-                      android:textSize="12sp" android:fontFamily="monospace"/>
+                      android:layout_height="wrap_content" android:textColor="@color/text_secondary"
+                      android:textSize="10sp" android:fontFamily="monospace" />
+
                   <TextView android:id="@+id/tvMethodName" android:layout_width="match_parent"
                       android:layout_height="wrap_content" android:textColor="@color/text_primary"
-                      android:textStyle="bold" android:textSize="16sp" android:layout_marginTop="4dp"/>
+                      android:textStyle="bold" android:textSize="18sp" android:layout_marginTop="4dp"/>
+
+                  <TextView android:id="@+id/tvType" android:layout_width="wrap_content"
+                      android:layout_height="wrap_content" android:text="دالة رئيسية"
+                      android:textColor="@color/accent" android:textSize="12sp" android:layout_marginTop="4dp"/>
+
                   <TextView android:id="@+id/tvScore" android:layout_width="wrap_content"
                       android:layout_height="wrap_content" android:textColor="@color/success"
                       android:textStyle="bold" android:textSize="14sp" android:layout_marginTop="6dp"/>
+
                   <TextView android:id="@+id/tvReasons" android:layout_width="match_parent"
                       android:layout_height="wrap_content" android:textColor="@color/text_secondary"
                       android:textSize="12sp" android:layout_marginTop="4dp"/>
+
+                  <TextView android:id="@+id/tvSmaliHint" android:layout_width="match_parent"
+                      android:layout_height="wrap_content" android:textColor="@color/warning"
+                      android:textSize="12sp" android:layout_marginTop="6dp"
+                      android:visibility="gone" />
               </LinearLayout>
           </androidx.cardview.widget.CardView>
           EOF
@@ -183,16 +229,19 @@ jobs:
           package com.example.barhimpro;
           import java.util.List;
           public class AnalysisResult {
-              private String className, methodName;
+              private String className, methodName, type, smaliHint;
               private int score;
               private List<String> reasons;
-              public AnalysisResult(String className, String methodName, int score, List<String> reasons) {
-                  this.className = className; this.methodName = methodName; this.score = score; this.reasons = reasons;
+              public AnalysisResult(String className, String methodName, int score, List<String> reasons, String type, String smaliHint) {
+                  this.className = className; this.methodName = methodName; this.score = score;
+                  this.reasons = reasons; this.type = type; this.smaliHint = smaliHint;
               }
               public String getClassName() { return className; }
               public String getMethodName() { return methodName; }
               public int getScore() { return score; }
               public List<String> getReasons() { return reasons; }
+              public String getType() { return type; }
+              public String getSmaliHint() { return smaliHint; }
           }
           EOF
 
@@ -217,22 +266,42 @@ jobs:
                   AnalysisResult r = results.get(position);
                   holder.tvClassName.setText(r.getClassName());
                   holder.tvMethodName.setText(r.getMethodName());
+                  holder.tvType.setText(r.getType());
+                  
+                  if (r.getType().equals("Master Method")) {
+                      holder.tvType.setTextColor(Color.parseColor("#FFC400"));
+                      holder.tvMethodName.setTextColor(Color.parseColor("#FFC400"));
+                  } else {
+                      holder.tvType.setTextColor(Color.parseColor("#00E5FF"));
+                      holder.tvMethodName.setTextColor(Color.parseColor("#FFFFFF"));
+                  }
+
                   holder.tvScore.setText("نسبة الاحتمال: " + r.getScore() + "%");
-                  if (r.getScore() >= 70) holder.tvScore.setTextColor(Color.parseColor("#4CAF50"));
-                  else if (r.getScore() >= 40) holder.tvScore.setTextColor(Color.parseColor("#FFC107"));
-                  else holder.tvScore.setTextColor(Color.parseColor("#F44336"));
+                  if (r.getScore() >= 70) holder.tvScore.setTextColor(Color.parseColor("#00E676"));
+                  else if (r.getScore() >= 40) holder.tvScore.setTextColor(Color.parseColor("#FFC400"));
+                  else holder.tvScore.setTextColor(Color.parseColor("#FF1744"));
+                  
                   if (r.getReasons() != null && !r.getReasons().isEmpty()) holder.tvReasons.setText("الأسباب: " + String.join(" • ", r.getReasons()));
                   else holder.tvReasons.setText("لا توجد أسباب مفصلة");
+
+                  if (r.getSmaliHint() != null && !r.getSmaliHint().isEmpty()) {
+                      holder.tvSmaliHint.setVisibility(View.VISIBLE);
+                      holder.tvSmaliHint.setText("💡 " + r.getSmaliHint());
+                  } else {
+                      holder.tvSmaliHint.setVisibility(View.GONE);
+                  }
               }
               @Override public int getItemCount() { return results.size(); }
               static class VH extends RecyclerView.ViewHolder {
-                  TextView tvClassName, tvMethodName, tvScore, tvReasons;
+                  TextView tvClassName, tvMethodName, tvScore, tvReasons, tvType, tvSmaliHint;
                   VH(@NonNull View itemView) {
                       super(itemView);
                       tvClassName = itemView.findViewById(R.id.tvClassName);
                       tvMethodName = itemView.findViewById(R.id.tvMethodName);
                       tvScore = itemView.findViewById(R.id.tvScore);
                       tvReasons = itemView.findViewById(R.id.tvReasons);
+                      tvType = itemView.findViewById(R.id.tvType);
+                      tvSmaliHint = itemView.findViewById(R.id.tvSmaliHint);
                   }
               }
           }
@@ -252,62 +321,118 @@ jobs:
           import java.util.*;
           import java.util.zip.ZipEntry;
           import java.util.zip.ZipInputStream;
+
           public class ApkAnalyzer {
               public interface Callback {
-                  void onProgress(String message);
+                  void onProgress(int progress, String message);
                   void onComplete(List<AnalysisResult> results);
                   void onError(String error);
               }
+
               public static void analyze(InputStream apkStream, Callback callback) {
                   List<AnalysisResult> allResults = new ArrayList<>();
-                  String[] keywords = {"ispro", "ispremium", "issubscribed", "subscription", "purchase", "billing", "verifypurchase", "checksub", "entitlement", "license", "ispaid", "activeplan", "sku", "iap", "googleplay", "receipt"};
+                  // مكتبة ضخمة من الكلمات المفتاحية
+                  String[] keywords = {
+                      "ispro", "ispremium", "issubscribed", "subscription", "purchase", "billing", 
+                      "verify", "checksub", "entitlement", "license", "ispaid", "active", "sku", 
+                      "iap", "googleplay", "receipt", "revenuecat", "purchases", "stripe", 
+                      "paypal", "huawei", "unity", "unlock", "premium", "vip", "gold", "sub_"
+                  };
+
                   File tempDir = null;
                   try {
-                      callback.onProgress("جاري استخراج ملفات DEX...");
                       tempDir = new File(System.getProperty("java.io.tmpdir"), "barhim_" + System.currentTimeMillis());
                       tempDir.mkdirs();
                       ZipInputStream zis = new ZipInputStream(apkStream);
                       ZipEntry entry;
                       int dexCount = 0;
+                      int totalDex = 0;
+                      
+                      // حساب عدد ملفات DEX للتقدم
+                      List<byte[]> dexBytesList = new ArrayList<>();
                       while ((entry = zis.getNextEntry()) != null) {
                           if (entry.getName().endsWith(".dex")) {
-                              dexCount++;
-                              File dexFile = new File(tempDir, "classes" + dexCount + ".dex");
-                              FileOutputStream fos = new FileOutputStream(dexFile);
-                              byte[] buf = new byte[8192]; int len;
-                              while ((len = zis.read(buf)) > 0) fos.write(buf, 0, len);
-                              fos.close();
-                              callback.onProgress("تحليل ملف DEX رقم " + dexCount + "...");
-                              try {
-                                  org.jf.dexlib2.iface.DexFile dex = DexFileFactory.loadDexFile(dexFile, Opcodes.getDefault());
-                                  for (ClassDef classDef : dex.getClasses()) {
-                                      String className = classDef.getType().replace("L", "").replace(";", "").replace("/", ".");
-                                      if (className.startsWith("android.") || className.startsWith("androidx.") || className.startsWith("java.") || className.startsWith("kotlin.")) continue;
-                                      String lowerClass = className.toLowerCase(Locale.ROOT);
-                                      for (Method method : classDef.getMethods()) {
-                                          String methodName = method.getName();
-                                          String lowerMethod = methodName.toLowerCase(Locale.ROOT);
-                                          int score = 0; List<String> reasons = new ArrayList<>();
-                                          for (String kw : keywords) if (lowerMethod.contains(kw)) { score += 25; reasons.add("اسم الدالة: " + kw); }
-                                          for (String kw : keywords) if (lowerClass.contains(kw)) { score += 15; reasons.add("اسم الكلاس: " + kw); break; }
-                                          MethodImplementation impl = method.getImplementation();
-                                          if (impl != null) {
-                                              for (Instruction insn : impl.getInstructions()) {
-                                                  String s = insn.toString().toLowerCase(Locale.ROOT);
-                                                  if (s.contains("const-string")) {
-                                                      for (String kw : keywords) if (s.contains(kw)) { score += 10; reasons.add("نص داخلي: " + kw); break; }
+                              byte[] data = new byte[8192];
+                              java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                              int len;
+                              while ((len = zis.read(data)) > 0) bos.write(data, 0, len);
+                              dexBytesList.add(bos.toByteArray());
+                          }
+                      }
+                      totalDex = dexBytesList.size();
+                      zis.close();
+
+                      for (int i = 0; i < totalDex; i++) {
+                          dexCount++;
+                          callback.onProgress((dexCount * 100) / totalDex, "جاري تحليل ملف DEX رقم " + dexCount + " من " + totalDex + "...");
+                          
+                          File dexFile = new File(tempDir, "classes" + dexCount + ".dex");
+                          FileOutputStream fos = new FileOutputStream(dexFile);
+                          fos.write(dexBytesList.get(i));
+                          fos.close();
+
+                          try {
+                              org.jf.dexlib2.iface.DexFile dex = DexFileFactory.loadDexFile(dexFile, Opcodes.getDefault());
+                              for (ClassDef classDef : dex.getClasses()) {
+                                  String className = classDef.getType().replace("L", "").replace(";", "").replace("/", ".");
+                                  if (className.startsWith("android.") || className.startsWith("androidx.") || className.startsWith("java.") || className.startsWith("kotlin.")) continue;
+                                  
+                                  String lowerClass = className.toLowerCase(Locale.ROOT);
+                                  for (Method method : classDef.getMethods()) {
+                                      String methodName = method.getName();
+                                      String lowerMethod = methodName.toLowerCase(Locale.ROOT);
+                                      int score = 0; 
+                                      List<String> reasons = new ArrayList<>();
+                                      String type = "Sub Method";
+                                      String smaliHint = "";
+
+                                      for (String kw : keywords) {
+                                          if (lowerMethod.contains(kw)) { score += 25; reasons.add("اسم الدالة: " + kw); }
+                                      }
+                                      for (String kw : keywords) {
+                                          if (lowerClass.contains(kw)) { score += 15; reasons.add("اسم الكلاس: " + kw); break; }
+                                      }
+
+                                      MethodImplementation impl = method.getImplementation();
+                                      if (impl != null) {
+                                          boolean hasBooleanReturn = false;
+                                          for (Instruction insn : impl.getInstructions()) {
+                                              String s = insn.toString().toLowerCase(Locale.ROOT);
+                                              if (s.contains("const-string")) {
+                                                  for (String kw : keywords) {
+                                                      if (s.contains(kw)) { score += 10; reasons.add("نص داخلي: " + kw); break; }
+                                                  }
+                                              }
+                                              // البحث عن محاكاة القيمة (const/4 v0, 0x1)
+                                              if (s.contains("const/4") || s.contains("const/16")) {
+                                                  if (method.getReturnType().equals("Z")) { // Z = boolean
+                                                      hasBooleanReturn = true;
                                                   }
                                               }
                                           }
-                                          if (score > 0) allResults.add(new AnalysisResult(className, methodName + method.getReturnType(), Math.min(score, 100), reasons));
+                                          if (hasBooleanReturn) {
+                                              smaliHint = "تحتوي على قيمة منطقية (true/false). يمكن تعديلها في Smali.";
+                                          }
+                                      }
+
+                                      // إذا كانت النسبة عالية جداً، نعتبرها دالة رئيسية
+                                      if (score >= 45) {
+                                          type = "Master Method";
+                                      }
+
+                                      if (score > 0) {
+                                          allResults.add(new AnalysisResult(className, methodName + method.getReturnType(), Math.min(score, 100), reasons, type, smaliHint));
                                       }
                                   }
-                              } catch (Exception e) { }
-                          }
+                              }
+                          } catch (Exception e) { }
+                          dexFile.delete();
                       }
-                      zis.close();
-                      callback.onProgress("ترتيب النتائج...");
-                      Collections.sort(allResults, (a, b) -> Integer.compare(b.getScore(), a.getScore()));
+
+                      Collections.sort(allResults, (a, b) -> {
+                          if (!a.getType().equals(b.getType())) return a.getType().equals("Master Method") ? -1 : 1;
+                          return Integer.compare(b.getScore(), a.getScore());
+                      });
                       callback.onComplete(allResults);
                   } catch (Exception e) {
                       callback.onError(e.getMessage() != null ? e.getMessage() : "خطأ غير معروف");
@@ -324,26 +449,36 @@ jobs:
           import android.content.Intent;
           import android.net.Uri;
           import android.os.Bundle;
+          import android.view.View;
+          import android.widget.ProgressBar;
           import android.widget.TextView;
           import android.widget.Toast;
           import androidx.appcompat.app.AppCompatActivity;
           import androidx.recyclerview.widget.LinearLayoutManager;
           import androidx.recyclerview.widget.RecyclerView;
+          import com.google.android.material.appbar.MaterialToolbar;
           import com.google.android.material.button.MaterialButton;
           import java.io.InputStream;
           import java.util.ArrayList;
           import java.util.List;
           public class MainActivity extends AppCompatActivity {
-              private TextView tvStatus;
+              private TextView tvProgress;
               private RecyclerView recyclerView;
               private AdapterResults adapter;
               private List<AnalysisResult> results = new ArrayList<>();
               private MaterialButton btnSelectApk;
+              private ProgressBar progressBar;
               private static final int PICK_APK = 100;
               @Override protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   setContentView(R.layout.activity_main);
-                  tvStatus = findViewById(R.id.tvStatus);
+                  
+                  MaterialToolbar toolbar = findViewById(R.id.toolbar);
+                  toolbar.setTitle("برهيم برو - محلل الاشتراكات");
+                  setSupportActionBar(toolbar);
+
+                  tvProgress = findViewById(R.id.tvProgress);
+                  progressBar = findViewById(R.id.progressBar);
                   recyclerView = findViewById(R.id.recyclerView);
                   btnSelectApk = findViewById(R.id.btnSelectApk);
                   recyclerView.setLayoutManager(new LinearLayoutManager(this));
@@ -364,27 +499,35 @@ jobs:
               }
               private void startAnalysis(Uri uri) {
                   results.clear(); adapter.notifyDataSetChanged();
-                  tvStatus.setText("جاري التحليل...");
+                  tvProgress.setText("جاري التحليل...");
+                  progressBar.setVisibility(View.VISIBLE);
+                  progressBar.setProgress(0);
                   btnSelectApk.setEnabled(false);
                   new Thread(() -> {
                       try (InputStream is = getContentResolver().openInputStream(uri)) {
                           if (is == null) throw new Exception("تعذر فتح الملف");
                           ApkAnalyzer.analyze(is, new ApkAnalyzer.Callback() {
-                              @Override public void onProgress(String message) { runOnUiThread(() -> tvStatus.setText(message)); }
+                              @Override public void onProgress(int progress, String message) {
+                                  runOnUiThread(() -> {
+                                      tvProgress.setText(message);
+                                      progressBar.setProgress(progress);
+                                  });
+                              }
                               @Override public void onComplete(List<AnalysisResult> res) {
                                   runOnUiThread(() -> {
                                       results.clear(); results.addAll(res); adapter.notifyDataSetChanged();
                                       btnSelectApk.setEnabled(true);
-                                      if (res.isEmpty()) tvStatus.setText("لم يتم العثور على دوال اشتراك");
-                                      else tvStatus.setText("تم العثور على " + res.size() + " دالة محتملة");
+                                      progressBar.setVisibility(View.GONE);
+                                      if (res.isEmpty()) tvProgress.setText("لم يتم العثور على دوال اشتراك");
+                                      else tvProgress.setText("تم العثور على " + res.size() + " دالة محتملة");
                                   });
                               }
                               @Override public void onError(String error) {
-                                  runOnUiThread(() -> { tvStatus.setText("خطأ: " + error); btnSelectApk.setEnabled(true); Toast.makeText(MainActivity.this, error, Toast.LENGTH_LONG).show(); });
+                                  runOnUiThread(() -> { tvProgress.setText("خطأ: " + error); btnSelectApk.setEnabled(true); progressBar.setVisibility(View.GONE); Toast.makeText(MainActivity.this, error, Toast.LENGTH_LONG).show(); });
                               }
                           });
                       } catch (Exception e) {
-                          runOnUiThread(() -> { tvStatus.setText("خطأ: " + e.getMessage()); btnSelectApk.setEnabled(true); });
+                          runOnUiThread(() -> { tvProgress.setText("خطأ: " + e.getMessage()); btnSelectApk.setEnabled(true); progressBar.setVisibility(View.GONE); });
                       }
                   }).start();
               }
@@ -405,17 +548,9 @@ jobs:
       - name: بناء وتوقيع التطبيق
         run: |
           cd BarhimPro
-
-          # 1. إجبار Gradle Wrapper على إصدار 8.2 المتوافق مع AGP 8.2.2
           gradle wrapper --gradle-version 8.2
-
-          # 2. إنشاء مفتاح توقيع مؤقت
           keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias barhim -storepass barhim123 -keypass barhim123 -dname "CN=Barhim, OU=Dev, O=Barhim, L=Yemen, ST=Sanaa, C=YE"
-
-          # 3. البناء باستخدام الـ Wrapper (وليس gradle النظام)
           ./gradlew assembleRelease
-
-          # 4. توقيع APK
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name "apksigner" | head -1)
           APK_PATH=$(find . -path "*/build/outputs/apk/release/*.apk" | head -1)
           $APKSIGNER sign --ks release.jks --ks-pass pass:barhim123 --key-pass pass:barhim123 --ks-key-alias barhim --out signed-app.apk "$APK_PATH"
