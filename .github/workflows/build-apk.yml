@@ -72,13 +72,13 @@ jobs:
       - name: إصلاح خطأ setSelection تلقائياً
         if: env.PROJECT_TYPE == 'android'
         run: |
-          MAIN_ACT = $(find "$ROOT" -name "MainActivity.java" | head -1)
+          MAIN_ACT=$(find "$ROOT" -name "MainActivity.java" | head -1)
           if [ -n "$MAIN_ACT" ]; then
             echo "تم العثور على الملف: $MAIN_ACT"
-            # استبدال السطر الذي يسبب الخطأ بكود يعمل مع TextView
-            sed -i 's/.*output.setSelection.*//g' "$MAIN_ACT"
-            # إضافة بديل للتمرير إذا لزم الأمر
-            sed -i '/output.setText(lastReport);/a \        // تم إصلاح التمرير تلقائياً بواسطة سير العمل' "$MAIN_ACT"
+            sed -i '/output.setSelection/d' "$MAIN_ACT"
+            echo "تم إصلاح الكود بنجاح."
+          else
+            echo "لم يتم العثور على MainActivity.java، تخطي الإصلاح."
           fi
 
       - name: إعداد Java 17
