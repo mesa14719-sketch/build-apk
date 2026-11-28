@@ -18,9 +18,9 @@ jobs:
         id: cfg
         run: |
           APP_NAME="${{ github.event.client_payload.app_name }}"
-          [ -z "$APP_NAME" ] && APP_NAME="ProxyPin"
+          [ -z "$APP_NAME" ] && APP_NAME="MyApp"
           SAFE_NAME=$(echo "$APP_NAME" | tr -cd 'A-Za-z0-9')
-          [ -z "$SAFE_NAME" ] && SAFE_NAME="ProxyPin"
+          [ -z "$SAFE_NAME" ] && SAFE_NAME="MyApp"
           echo "APP_NAME=$APP_NAME" >> $GITHUB_OUTPUT
           echo "SAFE_NAME=$SAFE_NAME" >> $GITHUB_OUTPUT
 
@@ -36,24 +36,38 @@ jobs:
           fi
 
           ROOT=""
+          PROJECT_TYPE=""
+
+          # 1. البحث عن مشروع Flutter (pubspec.yaml)
           if [ -f "project/pubspec.yaml" ]; then
             ROOT="project"
+            PROJECT_TYPE="flutter"
           else
             while IFS= read -r d; do
               if [ -f "$d/pubspec.yaml" ]; then
-                ROOT="$d"; break
+                ROOT="$d"; PROJECT_TYPE="flutter"; break
               fi
-            done < <(find project -mindepth 1 -maxdepth 2 -type d)
+            done < <(find project -mindepth 1 -maxdepth 3 -type d)
+          fi
+
+          # 2. البحث عن مشروع Android Java/Kotlin (settings.gradle أو build.gradle)
+          if [ -z "$ROOT" ]; then
+            while IFS= read -r d; do
+              if [ -f "$d/settings.gradle" ] || [ -f "$d/build.gradle" ] || [ -f "$d/settings.gradle.kts" ] || [ -f "$d/build.gradle.kts" ]; then
+                ROOT="$d"; PROJECT_TYPE="android"; break
+              fi
+            done < <(find project -mindepth 1 -maxdepth 3 -type d)
           fi
 
           if [ -z "$ROOT" ]; then
-            echo "ما لقيت pubspec.yaml"
+            echo "ما لقيت مشروع Flutter ولا Android"
             find project -maxdepth 3 -type f | head -50
             exit 1
           fi
 
           echo "ROOT=$ROOT" >> $GITHUB_ENV
-          echo "جذر المشروع: $ROOT"
+          echo "PROJECT_TYPE=$PROJECT_TYPE" >> $GITHUB_ENV
+          echo "جذر المشروع: $ROOT (نوع: $PROJECT_TYPE)"
 
       - name: إعداد Java 17
         uses: actions/setup-java@v4
@@ -62,6 +76,7 @@ jobs:
           java-version: '17'
 
       - name: إعداد Flutter
+        if: env.PROJECT_TYPE == 'flutter'
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
@@ -72,63 +87,73 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
-      - name: بناء APK
+      # ================= بناء Flutter =================
+      - name: بناء APK (Flutter)
+        if: env.PROJECT_TYPE == 'flutter'
         run: |
           cd "$ROOT"
-
-          # ===== 1. حذف مسار الجافا الثابت =====
           find . -name "gradle.properties" -type f -exec sed -i '/org.gradle.java.home/d' {} \;
-
-          # ===== 2. رفع Gradle إلى 9.5.0 =====
           if [ -f android/gradle/wrapper/gradle-wrapper.properties ]; then
             sed -i 's|distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
-            echo "=== gradle-wrapper.properties ==="
-            cat android/gradle/wrapper/gradle-wrapper.properties
           fi
-
-          # ===== 3. رفع AGP إلى 9.3.1 (في كل الملفات المحتملة) =====
-          for f in android/settings.gradle android/settings.gradle.kts android/build.gradle android/build.gradle.kts; do
-            if [ -f "$f" ]; then
-              sed -i 's/id[[:space:]]*"com.android.application"[[:space:]]*version[[:space:]]*"[0-9.]*"/id "com.android.application" version "9.3.1"/g' "$f"
-              sed -i 's/id[[:space:]]*"com.android.library"[[:space:]]*version[[:space:]]*"[0-9.]*"/id "com.android.library" version "9.3.1"/g' "$f"
-              sed -i "s/com.android.tools.build:gradle:[0-9.]*/com.android.tools.build:gradle:9.3.1/g" "$f"
-            fi
-          done
-
-          # ===== 4. إصلاح ProGuard =====
-          for f in android/app/build.gradle android/app/build.gradle.kts; do
-            if [ -f "$f" ]; then
-              sed -i "s|getDefaultProguardFile('proguard-android.txt')|getDefaultProguardFile('proguard-android-optimize.txt')|g" "$f"
-              sed -i 's|getDefaultProguardFile("proguard-android.txt")|getDefaultProguardFile("proguard-android-optimize.txt")|g' "$f"
-            fi
-          done
-
-          # ===== 5. تعطيل DSL الجديد لـ AGP 9 و Kotlin المدمج =====
-          GP="android/gradle.properties"
-          if [ ! -f "$GP" ]; then
-            touch "$GP"
-          fi
-          grep -q "^android.newDsl=" "$GP" && sed -i 's|^android.newDsl=.*|android.newDsl=false|' "$GP" || echo "android.newDsl=false" >> "$GP"
-          grep -q "^android.builtInKotlin=" "$GP" && sed -i 's|^android.builtInKotlin=.*|android.builtInKotlin=false|' "$GP" || echo "android.builtInKotlin=false" >> "$GP"
-          echo "=== gradle.properties ==="
-          cat "$GP"
-
-          # ===== 6. طباعة الملفات للتشخيص =====
-          echo "=== android/settings.gradle ==="
-          cat android/settings.gradle 2>/dev/null || cat android/settings.gradle.kts 2>/dev/null || true
-          echo "=== android/build.gradle ==="
-          cat android/build.gradle 2>/dev/null || cat android/build.gradle.kts 2>/dev/null || true
-
-          # ===== 7. البناء =====
           flutter pub get
           flutter build apk --release --android-skip-build-dependency-validation
 
+      # ================= بناء Android Java/Kotlin =================
+      - name: بناء APK (Android Gradle)
+        if: env.PROJECT_TYPE == 'android'
+        run: |
+          cd "$ROOT"
+
+          # حذف مسار الجافا الثابت
+          find . -name "gradle.properties" -type f -exec sed -i '/org.gradle.java.home/d' {} \;
+
+          # تحديث Gradle wrapper إن وجد
+          if [ -f gradle/wrapper/gradle-wrapper.properties ]; then
+            sed -i 's|distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-all.zip|' gradle/wrapper/gradle-wrapper.properties
+            cat gradle/wrapper/gradle-wrapper.properties
+          fi
+
+          # تحديث AGP إلى إصدار مستقر 8.x (مناسب لمشاريع Java التقليدية)
+          for f in settings.gradle settings.gradle.kts build.gradle build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i 's/id[[:space:]]*"com.android.application"[[:space:]]*version[[:space:]]*"[0-9.]*"/id "com.android.application" version "8.7.3"/g' "$f"
+              sed -i 's/id[[:space:]]*"com.android.library"[[:space:]]*version[[:space:]]*"[0-9.]*"/id "com.android.library" version "8.7.3"/g' "$f"
+              sed -i "s/com.android.tools.build:gradle:[0-9.]*/com.android.tools.build:gradle:8.7.3/g" "$f"
+            fi
+          done
+
+          # بناء APK
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleRelease --no-daemon
+          else
+            gradle assembleRelease --no-daemon
+          fi
+
+      # ================= نسخ APK =================
       - name: نسخ APK
         run: |
           mkdir -p output
-          find "$ROOT/build/app/outputs" -name "*.apk" -exec cp {} "output/${{ steps.cfg.outputs.SAFE_NAME }}.apk" \;
+          APK_FOUND=""
+          if [ "$PROJECT_TYPE" = "flutter" ]; then
+            APK_FOUND=$(find "$ROOT/build/app/outputs" -name "*.apk" 2>/dev/null | head -1)
+          else
+            APK_FOUND=$(find "$ROOT" -path "*/build/outputs/apk/*" -name "*.apk" 2>/dev/null | head -1)
+          fi
+
+          if [ -z "$APK_FOUND" ]; then
+            APK_FOUND=$(find "$ROOT" -name "*.apk" 2>/dev/null | head -1)
+          fi
+
+          if [ -z "$APK_FOUND" ]; then
+            echo "ما انتج APK"
+            find "$ROOT" -name "*.apk" 2>/dev/null
+            exit 1
+          fi
+
+          cp "$APK_FOUND" "output/${{ steps.cfg.outputs.SAFE_NAME }}.apk"
           ls -lh output/
-          test -f "output/${{ steps.cfg.outputs.SAFE_NAME }}.apk" || { echo "ما انتج APK"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
