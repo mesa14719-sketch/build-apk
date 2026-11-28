@@ -96,6 +96,24 @@ jobs:
           if [ -f android/gradle/wrapper/gradle-wrapper.properties ]; then
             sed -i 's|distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
           fi
+          for f in android/settings.gradle android/settings.gradle.kts android/build.gradle android/build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i 's/id[[:space:]]*"com.android.application"[[:space:]]*version[[:space:]]*"[0-9.]*"/id "com.android.application" version "9.3.1"/g' "$f"
+              sed -i 's/id[[:space:]]*"com.android.library"[[:space:]]*version[[:space:]]*"[0-9.]*"/id "com.android.library" version "9.3.1"/g' "$f"
+              sed -i "s/com.android.tools.build:gradle:[0-9.]*/com.android.tools.build:gradle:9.3.1/g" "$f"
+            fi
+          done
+          for f in android/app/build.gradle android/app/build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i "s|getDefaultProguardFile('proguard-android.txt')|getDefaultProguardFile('proguard-android-optimize.txt')|g" "$f"
+              sed -i 's|getDefaultProguardFile("proguard-android.txt")|getDefaultProguardFile("proguard-android-optimize.txt")|g' "$f"
+            fi
+          done
+          GP="android/gradle.properties"
+          [ -f "$GP" ] || touch "$GP"
+          grep -q "^android.newDsl=" "$GP" && sed -i 's|^android.newDsl=.*|android.newDsl=false|' "$GP" || echo "android.newDsl=false" >> "$GP"
+          grep -q "^android.builtInKotlin=" "$GP" && sed -i 's|^android.builtInKotlin=.*|android.builtInKotlin=false|' "$GP" || echo "android.builtInKotlin=false" >> "$GP"
+
           flutter pub get
           flutter build apk --release --android-skip-build-dependency-validation
 
@@ -111,10 +129,11 @@ jobs:
           # تحديث Gradle wrapper إن وجد
           if [ -f gradle/wrapper/gradle-wrapper.properties ]; then
             sed -i 's|distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-all.zip|' gradle/wrapper/gradle-wrapper.properties
+            echo "=== gradle-wrapper.properties ==="
             cat gradle/wrapper/gradle-wrapper.properties
           fi
 
-          # تحديث AGP إلى إصدار مستقر 8.x (مناسب لمشاريع Java التقليدية)
+          # تحديث AGP إلى إصدار مستقر 8.x
           for f in settings.gradle settings.gradle.kts build.gradle build.gradle.kts; do
             if [ -f "$f" ]; then
               sed -i 's/id[[:space:]]*"com.android.application"[[:space:]]*version[[:space:]]*"[0-9.]*"/id "com.android.application" version "8.7.3"/g' "$f"
@@ -123,13 +142,71 @@ jobs:
             fi
           done
 
-          # بناء APK
+          # بناء APK (سيُنتج ملفًا غير موقّع)
           if [ -f gradlew ]; then
             chmod +x gradlew
             ./gradlew assembleRelease --no-daemon
           else
             gradle assembleRelease --no-daemon
           fi
+
+      # ================= توقيع APK =================
+      - name: توقيع APK
+        if: env.PROJECT_TYPE == 'android'
+        run: |
+          # فك تشفير الـ Keystore من Secrets
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release-key.jks
+          else
+            echo "⚠️ لم يتم توفير KEYSTORE_BASE64 — سيتم إنشاء مفتاح مؤقت للتوقيع"
+            keytool -genkey -v -keystore release-key.jks \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias temp-key \
+              -storepass temp-password -keypass temp-password \
+              -dname "CN=Temp, OU=Dev, O=Temp, L=Temp, S=Temp, C=US"
+          fi
+
+          # البحث عن APK غير الموقّع
+          APK_PATH=$(find "$ROOT" -path "*/build/outputs/apk/release/*.apk" | head -1)
+          if [ -z "$APK_PATH" ]; then
+            APK_PATH=$(find "$ROOT" -name "*.apk" | head -1)
+          fi
+
+          if [ -z "$APK_PATH" ]; then
+            echo "ما لقيت APK للتوقيع"
+            exit 1
+          fi
+
+          echo "APK غير موقّع: $APK_PATH"
+
+          # تحديد أداة التوقيع
+          APKSIGNER=$(find $ANDROID_HOME/build-tools -name "apksigner" | head -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "ما لقيت apksigner — تثبيت build-tools"
+            sdkmanager "build-tools;34.0.0"
+            APKSIGNER=$(find $ANDROID_HOME/build-tools -name "apksigner" | head -1)
+          fi
+
+          # توقيع APK
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            $APKSIGNER sign --ks release-key.jks \
+              --ks-pass pass:${{ secrets.KEYSTORE_PASSWORD }} \
+              --key-pass pass:${{ secrets.KEY_PASSWORD }} \
+              --ks-key-alias ${{ secrets.KEY_ALIAS }} \
+              --out signed-app.apk "$APK_PATH"
+          else
+            $APKSIGNER sign --ks release-key.jks \
+              --ks-pass pass:temp-password \
+              --key-pass pass:temp-password \
+              --ks-key-alias temp-key \
+              --out signed-app.apk "$APK_PATH"
+          fi
+
+          mv signed-app.apk "$APK_PATH"
+          echo "✅ تم توقيع APK"
+
+          # التحقق من التوقيع
+          $APKSIGNER verify "$APK_PATH" && echo "✅ التوقيع صحيح"
 
       # ================= نسخ APK =================
       - name: نسخ APK
