@@ -43,11 +43,11 @@ jobs:
           echo "ROOT=$ROOT" >> $GITHUB_ENV
           echo "✅ جذر المشروع: $ROOT"
 
-      - name: إعداد Java 17
+      - name: إعداد Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21' # تم التعديل هنا لتتوافق مع الكود
 
       - name: إعداد Android SDK
         uses: android-actions/setup-android@v3
@@ -61,12 +61,12 @@ jobs:
           # حذف مسار الجافا الثابت إن وجد
           find . -name "gradle.properties" -type f -exec sed -i '/org.gradle.java.home/d' {} \;
           
-          # تحديث إصدار Gradle إلى 8.7 لتجنب خطأ Minimum supported Gradle version
+          # تحديث إصدار Gradle إلى 8.7
           if [ -f gradle/wrapper/gradle-wrapper.properties ]; then
             sed -i 's|distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-all.zip|' gradle/wrapper/gradle-wrapper.properties
           fi
           
-          # إصلاح إصدار AGP ليتوافق مع Gradle 8.7
+          # إصلاح إصدار AGP
           for f in settings.gradle settings.gradle.kts build.gradle build.gradle.kts; do
             if [ -f "$f" ]; then
               sed -i 's/id[[:space:]]*"com.android.application"[[:space:]]*version[[:space:]]*"[0-9.]*"/id "com.android.application" version "8.4.0"/g' "$f"
@@ -84,24 +84,23 @@ jobs:
         run: |
           cd "$ROOT"
           
-          # إنشاء Gradle Wrapper إذا لم يكن موجوداً
           if [ ! -f "gradlew" ]; then
             gradle wrapper --gradle-version 8.7
           fi
           
           chmod +x gradlew
           
-          # البناء (سيكون غير موقّع في البداية)
+          # البناء
           ./gradlew assembleRelease --no-daemon
 
       - name: توقيع الـ APK
         run: |
           cd "$ROOT"
           
-          # إنشاء مفتاح توقيع مؤقت
+          # إنشاء مفتاح توقيع
           keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias mykey -storepass password123 -keypass password123 -dname "CN=App, OU=Dev, O=Dev, L=City, S=State, C=US"
           
-          # البحث عن ملف APK الناتج
+          # البحث عن ملف APK
           APK_PATH=$(find . -path "*/build/outputs/apk/release/*.apk" | head -1)
           if [ -z "$APK_PATH" ]; then
             APK_PATH=$(find . -name "*.apk" | head -1)
