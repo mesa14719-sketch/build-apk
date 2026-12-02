@@ -3,7 +3,7 @@ name: Build Android APK from ZIP
 on:
   workflow_dispatch:
   push:
-    branches: [ main ] # يعمل تلقائياً عند رفع أي تحديث
+    branches: [ main ]
 
 permissions:
   contents: write
@@ -61,15 +61,16 @@ jobs:
           # حذف مسار الجافا الثابت إن وجد
           find . -name "gradle.properties" -type f -exec sed -i '/org.gradle.java.home/d' {} \;
           
-          # إصلاح إصدار Gradle و AGP لتجنب أخطاء البناء
+          # تحديث إصدار Gradle إلى 8.7 لتجنب خطأ Minimum supported Gradle version
           if [ -f gradle/wrapper/gradle-wrapper.properties ]; then
-            sed -i 's|distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-8.5-all.zip|' gradle/wrapper/gradle-wrapper.properties
+            sed -i 's|distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-all.zip|' gradle/wrapper/gradle-wrapper.properties
           fi
           
+          # إصلاح إصدار AGP ليتوافق مع Gradle 8.7
           for f in settings.gradle settings.gradle.kts build.gradle build.gradle.kts; do
             if [ -f "$f" ]; then
-              sed -i 's/id[[:space:]]*"com.android.application"[[:space:]]*version[[:space:]]*"[0-9.]*"/id "com.android.application" version "8.2.2"/g' "$f"
-              sed -i "s/com.android.tools.build:gradle:[0-9.]*/com.android.tools.build:gradle:8.2.2/g" "$f"
+              sed -i 's/id[[:space:]]*"com.android.application"[[:space:]]*version[[:space:]]*"[0-9.]*"/id "com.android.application" version "8.4.0"/g' "$f"
+              sed -i "s/com.android.tools.build:gradle:[0-9.]*/com.android.tools.build:gradle:8.4.0/g" "$f"
             fi
           done
           
@@ -85,7 +86,7 @@ jobs:
           
           # إنشاء Gradle Wrapper إذا لم يكن موجوداً
           if [ ! -f "gradlew" ]; then
-            gradle wrapper --gradle-version 8.5
+            gradle wrapper --gradle-version 8.7
           fi
           
           chmod +x gradlew
