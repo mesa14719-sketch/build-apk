@@ -27,52 +27,62 @@ jobs:
     - name: Find and Extract Project ZIP
       run: |
         ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-        
-        if [ -z "$ZIP_FILE" ]; then
-          echo "Error: No zip file found in the repository!"
-          exit 1
-        fi
+        if [ -z "$ZIP_FILE" ]; then echo "Error: No zip file found!"; exit 1; fi
         
         echo "Found ZIP file: $ZIP_FILE"
         unzip -q "$ZIP_FILE" -d extracted_project
         
-        # البحث عن settings.gradle أولاً (ده اللي بيحدد الجذر)
+        # البحث عن settings.gradle أو build.gradle في الجذر
         SETTINGS_FILE=$(find extracted_project -name "settings.gradle*" | head -n 1)
         
         if [ -n "$SETTINGS_FILE" ]; then
             PROJECT_DIR=$(dirname "$SETTINGS_FILE")
         else
-            # لو مفيش settings.gradle، نبحث عن build.gradle في أقل عمق (أقرب للجذر)
-            BUILD_FILE=$(find extracted_project -name "build.gradle*" -printf '%d %p\n' | sort -n | head -n 1 | cut -d' ' -f2-)
+            BUILD_FILE=$(find extracted_project -name "build.gradle*" | grep -v "/app/" | head -n 1)
+            if [ -z "$BUILD_FILE" ]; then
+                BUILD_FILE=$(find extracted_project -name "build.gradle*" | head -n 1)
+            fi
             PROJECT_DIR=$(dirname "$BUILD_FILE")
-        fi
-        
-        if [ -z "$PROJECT_DIR" ]; then
-          echo "Error: Could not find build.gradle or settings.gradle!"
-          exit 1
         fi
         
         echo "ROOT=$PROJECT_DIR" >> $GITHUB_ENV
         echo "Project root found at: $PROJECT_DIR"
         
-        # حقن المستودعات لو مش موجودة
-        if ! grep -q "google()" $PROJECT_DIR/build.gradle 2>/dev/null && ! grep -q "google()" $PROJECT_DIR/build.gradle.kts 2>/dev/null; then
-           echo "Injecting repositories into build.gradle..."
-           if [ -f "$PROJECT_DIR/settings.gradle" ]; then
-             echo "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }" >> $PROJECT_DIR/settings.gradle
-             echo "dependencyResolutionManagement { repositories { google(); mavenCentral() } }" >> $PROJECT_DIR/settings.gradle
-           elif [ -f "$PROJECT_DIR/settings.gradle.kts" ]; then
-             echo "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }" >> $PROJECT_DIR/settings.gradle.kts
-             echo "dependencyResolutionManagement { repositories { google(); mavenCentral() } }" >> $PROJECT_DIR/settings.gradle.kts
-           elif [ -f "$PROJECT_DIR/build.gradle" ]; then
-             echo "allprojects { repositories { google(); mavenCentral() } }" >> $PROJECT_DIR/build.gradle
-           fi
+        # حقن الإعدادات الأساسية لضمان عمل الـ Plugin
+        # إذا كان الملف build.gradle موجود، نضيف الإعدادات
+        if [ ! -f "$PROJECT_DIR/build.gradle" ]; then
+            touch "$PROJECT_DIR/build.gradle"
+        fi
+        
+        # التحقق من وجود com.android.application وإضافته مع الإصدار
+        if ! grep -q "com.android.application" "$PROJECT_DIR/build.gradle"; then
+            echo "Injecting Android plugin config..."
+            cat <<EOT >> "$PROJECT_DIR/build.gradle"
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.7.0'
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+EOT
         fi
 
     - name: Build APK with Gradle
       run: |
         cd ${{ env.ROOT }}
-        # البناء من الجذر الرئيسي
+        echo "Building from: $(pwd)"
+        # استخدام assembleDebug لبناء النسخة التجريبية
         gradle assembleDebug
 
     - name: Upload APK
