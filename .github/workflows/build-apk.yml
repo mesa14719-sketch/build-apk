@@ -36,18 +36,37 @@ jobs:
         echo "Found ZIP file: $ZIP_FILE"
         unzip -q "$ZIP_FILE" -d extracted_project
         
-        # البحث عن build.gradle الأساسي (الجذر الرئيسي)
-        BUILD_FILE=$(find extracted_project -maxdepth 3 -name "build.gradle" | head -n 1)
+        # 1. البحث عن settings.gradle (اللي فيه اسم المشروع)
+        SETTINGS_FILE=$(find extracted_project -maxdepth 4 -name "settings.gradle*" | head -n 1)
         
-        if [ -z "$BUILD_FILE" ]; then
-          echo "Error: Could not find build.gradle!"
+        if [ -z "$SETTINGS_FILE" ]; then
+           # لو مش لاقي settings.gradle، نبحث عن build.gradle
+           SETTINGS_FILE=$(find extracted_project -maxdepth 3 -name "build.gradle*" | head -n 1)
+        fi
+        
+        if [ -z "$SETTINGS_FILE" ]; then
+          echo "Error: Could not find settings.gradle or build.gradle!"
+          ls -la extracted_project/
           exit 1
         fi
         
-        # المسار الرئيسي هو المجلد اللي فيه build.gradle
-        PROJECT_DIR=$(dirname "$BUILD_FILE")
+        # المسار الرئيسي
+        PROJECT_DIR=$(dirname "$SETTINGS_FILE")
         echo "ROOT=$PROJECT_DIR" >> $GITHUB_ENV
         echo "Project root found at: $PROJECT_DIR"
+        
+        # 2. التأكد من وجود repositories في build.gradle الأساسي
+        if ! grep -q "google()" $PROJECT_DIR/build.gradle 2>/dev/null && ! grep -q "google()" $PROJECT_DIR/build.gradle.kts 2>/dev/null; then
+           echo "Warning: google() repository not found in root build.gradle! Injecting it..."
+           # إضافة google() للـ settings.gradle أو build.gradle
+           if [ -f "$PROJECT_DIR/settings.gradle" ]; then
+             echo "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }" >> $PROJECT_DIR/settings.gradle
+             echo "dependencyResolutionManagement { repositories { google(); mavenCentral() } }" >> $PROJECT_DIR/settings.gradle
+           elif [ -f "$PROJECT_DIR/settings.gradle.kts" ]; then
+             echo "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }" >> $PROJECT_DIR/settings.gradle.kts
+             echo "dependencyResolutionManagement { repositories { google(); mavenCentral() } }" >> $PROJECT_DIR/settings.gradle.kts
+           fi
+        fi
 
     - name: Build APK with Gradle
       run: |
