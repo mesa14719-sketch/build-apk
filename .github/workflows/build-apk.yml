@@ -24,12 +24,20 @@ jobs:
       with:
         gradle-version: '9.4.1'
 
-    - name: Extract Project ZIP
+    - name: Find and Extract Project ZIP
       run: |
-        # 1. فك ضغط المشروع
-        unzip -q blockads-android-main.zip -d extracted_project
+        # البحث عن أي ملف zip في المستودع وفكه
+        ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
         
-        # 2. البحث عن مجلد gradlew لتحديد مسار المشروع بدقة
+        if [ -z "$ZIP_FILE" ]; then
+          echo "Error: No zip file found in the repository!"
+          exit 1
+        fi
+        
+        echo "Found ZIP file: $ZIP_FILE"
+        unzip -q "$ZIP_FILE" -d extracted_project
+        
+        # البحث عن مجلد gradlew لتحديد مسار المشروع بدقة
         WRAPPER_FILE=$(find extracted_project -name "gradlew" -type f | head -n 1)
         if [ -z "$WRAPPER_FILE" ]; then
           echo "Error: gradlew not found in the extracted project!"
@@ -43,7 +51,7 @@ jobs:
     - name: Build APK with Gradle
       run: |
         cd ${{ env.ROOT }}
-        # استخدام الـ gradle اللي حملناه (9.4.1) بدل gradlew القديم
+        # استخدام الـ gradle اللي حملناه (9.4.1)
         gradle assembleDebug
 
     - name: Upload APK
