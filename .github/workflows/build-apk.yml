@@ -26,7 +26,6 @@ jobs:
 
     - name: Find and Extract Project ZIP
       run: |
-        # البحث عن أي ملف zip في المستودع وفكه
         ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
         
         if [ -z "$ZIP_FILE" ]; then
@@ -37,27 +36,31 @@ jobs:
         echo "Found ZIP file: $ZIP_FILE"
         unzip -q "$ZIP_FILE" -d extracted_project
         
-        # البحث عن مجلد gradlew لتحديد مسار المشروع بدقة
-        WRAPPER_FILE=$(find extracted_project -name "gradlew" -type f | head -n 1)
-        if [ -z "$WRAPPER_FILE" ]; then
-          echo "Error: gradlew not found in the extracted project!"
+        # طباعة محتويات المجلد للتأكد من المسار
+        echo "--- Extracted contents ---"
+        ls -la extracted_project/
+        
+        # البحث عن build.gradle أو settings.gradle لتحديد مسار المشروع
+        BUILD_FILE=$(find extracted_project -name "settings.gradle*" -o -name "build.gradle*" | head -n 1)
+        
+        if [ -z "$BUILD_FILE" ]; then
+          echo "Error: Could not find build.gradle or settings.gradle!"
           exit 1
         fi
         
-        PROJECT_DIR=$(dirname "$WRAPPER_FILE")
+        PROJECT_DIR=$(dirname "$BUILD_FILE")
         echo "ROOT=$PROJECT_DIR" >> $GITHUB_ENV
-        echo "Project found at: $PROJECT_DIR"
+        echo "Project root found at: $PROJECT_DIR"
 
     - name: Build APK with Gradle
       run: |
         cd ${{ env.ROOT }}
-        # استخدام الـ gradle اللي حملناه (9.4.1)
+        # استخدام gradle مباشرة
         gradle assembleDebug
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
         name: App-Debug-APK
-        # البحث عن أي APK في مجلد المخرجات
         path: ${{ env.ROOT }}/**/build/outputs/apk/**/*.apk
         retention-days: 7
