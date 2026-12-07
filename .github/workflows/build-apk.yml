@@ -19,11 +19,6 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
 
-    - name: Verify Android SDK
-      run: |
-        echo "ANDROID_HOME=$ANDROID_HOME"
-        ls $ANDROID_HOME/platforms || true
-
     - name: Generate Debug Keystore
       run: |
         mkdir -p $HOME/.android
@@ -37,7 +32,7 @@ jobs:
           -validity 10000 \
           -dname "CN=Android Debug,O=Android,C=US"
 
-    - name: Create Android Project Structure
+    - name: Create Android Project
       run: |
         mkdir -p app/src/main/java/com/bothoster/app
         mkdir -p app/src/main/res/values
@@ -53,7 +48,9 @@ jobs:
         package com.bothoster.app;
 
         import android.annotation.SuppressLint;
+        import android.app.Activity;
         import android.os.Bundle;
+        import android.util.Log;
         import android.webkit.WebSettings;
         import android.webkit.WebView;
         import android.webkit.WebViewClient;
@@ -63,9 +60,8 @@ jobs:
         import android.webkit.WebChromeClient.FileChooserParams;
         import android.content.Intent;
         import android.net.Uri;
-        import androidx.appcompat.app.AppCompatActivity;
 
-        public class MainActivity extends AppCompatActivity {
+        public class MainActivity extends Activity {
             private WebView webView;
             private ValueCallback<Uri[]> filePathCallback;
             private static final int FILE_CHOOSER_REQUEST = 1;
@@ -75,10 +71,10 @@ jobs:
             protected void onCreate(Bundle savedInstanceState) {
                 super.onCreate(savedInstanceState);
 
-                try {
-                    webView = new WebView(this);
-                    setContentView(webView);
+                webView = new WebView(this);
+                setContentView(webView);
 
+                try {
                     WebSettings s = webView.getSettings();
                     s.setJavaScriptEnabled(true);
                     s.setDomStorageEnabled(true);
@@ -90,94 +86,54 @@ jobs:
                     s.setLoadWithOverviewMode(true);
                     s.setUseWideViewPort(true);
                     s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-                    // مهم: عشان الـ fetch من file:// لـ https://bot-hoster-aewa.onrender.com
-                    s.setAllowUniversalAccessFromFileURLs(true);
-                    s.setAllowFileAccessFromFileURLs(true);
-
-                    webView.setWebViewClient(new WebViewClient() {
-                        @Override
-                        public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                            showError("WebView Error", description + "\n\nURL: " + failingUrl + "\nCode: " + errorCode);
-                        }
-                    });
-
-                    webView.setWebChromeClient(new WebChromeClient() {
-                        @Override
-                        public boolean onConsoleMessage(ConsoleMessage cm) {
-                            showLog("JS Console: " + cm.message());
-                            return true;
-                        }
-
-                        @Override
-                        public boolean onShowFileChooser(WebView wv, ValueCallback<Uri[]> filePath, FileChooserParams params) {
-                            if (filePathCallback != null) filePathCallback.onReceiveValue(null);
-                            filePathCallback = filePath;
-                            try {
-                                Intent intent = params.createIntent();
-                                startActivityForResult(intent, FILE_CHOOSER_REQUEST);
-                            } catch (Exception e) {
-                                filePathCallback = null;
-                                showLog("FileChooser Error: " + e.getMessage());
-                                return false;
-                            }
-                            return true;
-                        }
-                    });
-
-                    // 👇 هنا بنفتح index.html من assets
-                    webView.loadUrl("file:///android_asset/index.html");
                 } catch (Exception e) {
-                    showError("Create Error", e.getMessage() + "\n\n" + android.util.Log.getStackTraceString(e));
+                    Log.e("BotHoster", "Settings: " + e.getMessage());
                 }
-            }
 
-            private void showError(String title, String message) {
-                try {
-                    String html = "<html><body style='background:#1a1d24;color:#fff;padding:20px;font-family:sans-serif;direction:rtl'>"
-                        + "<h1>⚠️ " + title + "</h1>"
-                        + "<pre style='background:#000;padding:10px;border-radius:8px;overflow:auto;white-space:pre-wrap;font-size:12px'>" + message + "</pre>"
-                        + "</body></html>";
-                    if (webView != null) webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
-                } catch (Exception ignored) {}
-            }
+                webView.setWebViewClient(new WebViewClient());
+                webView.setWebChromeClient(new WebChromeClient() {
+                    @Override
+                    public boolean onShowFileChooser(WebView wv, ValueCallback<Uri[]> filePath, FileChooserParams params) {
+                        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                        filePathCallback = filePath;
+                        try {
+                            startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST);
+                        } catch (Exception e) {
+                            filePathCallback = null;
+                            return false;
+                        }
+                        return true;
+                    }
+                });
 
-            private void showLog(String message) {
-                try {
-                    if (webView != null) webView.evaluateJavascript("console.log('" + message.replace("'", "\\'") + "')", null);
-                } catch (Exception ignored) {}
+                webView.loadUrl("file:///android_asset/index.html");
             }
 
             @Override
             protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-                if (requestCode == FILE_CHOOSER_REQUEST) {
-                    if (filePathCallback != null) {
-                        Uri[] results = null;
-                        if (resultCode == RESULT_OK && data != null) {
-                            if (data.getDataString() != null) {
-                                results = new Uri[]{Uri.parse(data.getDataString())};
-                            } else if (data.getClipData() != null) {
-                                int count = data.getClipData().getItemCount();
-                                results = new Uri[count];
-                                for (int i = 0; i < count; i++) {
-                                    results[i] = data.getClipData().getItemAt(i).getUri();
-                                }
+                if (requestCode == FILE_CHOOSER_REQUEST && filePathCallback != null) {
+                    Uri[] results = null;
+                    if (resultCode == RESULT_OK && data != null) {
+                        if (data.getDataString() != null) {
+                            results = new Uri[]{Uri.parse(data.getDataString())};
+                        } else if (data.getClipData() != null) {
+                            int count = data.getClipData().getItemCount();
+                            results = new Uri[count];
+                            for (int i = 0; i < count; i++) {
+                                results[i] = data.getClipData().getItemAt(i).getUri();
                             }
                         }
-                        filePathCallback.onReceiveValue(results);
-                        filePathCallback = null;
                     }
+                    filePathCallback.onReceiveValue(results);
+                    filePathCallback = null;
                 }
                 super.onActivityResult(requestCode, resultCode, data);
             }
 
             @Override
             public void onBackPressed() {
-                try {
-                    if (webView != null && webView.canGoBack()) webView.goBack();
-                    else super.onBackPressed();
-                } catch (Exception e) {
-                    super.onBackPressed();
-                }
+                if (webView != null && webView.canGoBack()) webView.goBack();
+                else super.onBackPressed();
             }
         }
         EOF
@@ -191,10 +147,11 @@ jobs:
                 android:allowBackup="true"
                 android:label="Bot Hoster"
                 android:icon="@mipmap/ic_launcher"
-                android:roundIcon="@mipmap/ic_launcher"
                 android:supportsRtl="true"
                 android:usesCleartextTraffic="true"
-                android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+                android:hardwareAccelerated="true"
+                android:largeHeap="true"
+                android:theme="@android:style/Theme.NoTitleBar">
                 <activity
                     android:name=".MainActivity"
                     android:exported="true"
@@ -211,17 +168,6 @@ jobs:
         # ---------- strings.xml ----------
         cat > app/src/main/res/values/strings.xml << 'EOF'
         <resources><string name="app_name">Bot Hoster</string></resources>
-        EOF
-
-        # ---------- themes.xml ----------
-        cat > app/src/main/res/values/themes.xml << 'EOF'
-        <resources>
-            <style name="Theme.AppCompat.Light.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
-                <item name="colorPrimary">#a855f7</item>
-                <item name="colorPrimaryDark">#7c3aed</item>
-                <item name="colorAccent">#06b6d4</item>
-            </style>
-        </resources>
         EOF
 
         # ---------- settings.gradle ----------
@@ -282,9 +228,7 @@ jobs:
                 versionName "1.0"
             }
             buildTypes {
-                debug {
-                    signingConfig signingConfigs.debug
-                }
+                debug { signingConfig signingConfigs.debug }
                 release { minifyEnabled false }
             }
             compileOptions {
@@ -292,74 +236,66 @@ jobs:
                 targetCompatibility JavaVersion.VERSION_17
             }
         }
-        dependencies {
-            implementation 'androidx.appcompat:appcompat:1.6.1'
-        }
         EOF
 
         # ---------- gradle.properties ----------
         cat > gradle.properties << 'EOF'
-        android.useAndroidX=true
-        android.enableJetifier=true
+        android.useAndroidX=false
         org.gradle.jvmargs=-Xmx2048m
         EOF
 
-    - name: Process App Icon and index.html
+    - name: Copy index.html and process icon
       run: |
-        # ----- معالجة الأيقونة -----
+        # تحقق من وجود index.html
+        if [ ! -f "index.html" ]; then
+          echo "❌ خطأ: index.html غير موجود في جذر المستودع!"
+          exit 1
+        fi
+        echo "✅ index.html موجود"
+
+        # استبدال API URL بالرابط الكامل
+        sed -i "s|const API = '';|const API = 'https://bot-hoster-aewa.onrender.com';|g" index.html
+
+        # نسخ index.html للـ assets
+        cp index.html app/src/main/assets/index.html
+        echo "✅ تم نسخ index.html"
+
+        # معالجة الأيقونة
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq imagemagick
+
         ICON_FILE=""
         if [ -f "imag.png" ]; then ICON_FILE="imag.png"; fi
         if [ -f "imag.jpg" ]; then ICON_FILE="imag.jpg"; fi
         if [ -f "imag.jpeg" ]; then ICON_FILE="imag.jpeg"; fi
-        
+
         if [ -z "$ICON_FILE" ]; then
-          echo "⚠️ لم يتم العثور على imag.png أو imag.jpg — استخدام الأيقونة الافتراضية"
+          echo "⚠️ لم يتم العثور على imag.png — استخدام أيقونة افتراضية"
+          convert -size 512x512 xc:"#a855f7" -fill white -gravity center -pointsize 200 -annotate 0 "B" icon-512.png
         else
           echo "✅ تم العثور على الصورة: $ICON_FILE"
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq imagemagick
-          
           convert "$ICON_FILE" -resize 512x512 icon-512.png
-          convert "$ICON_FILE" -resize 192x192 icon-192.png
-          convert "$ICON_FILE" -resize 144x144 icon-144.png
-          convert "$ICON_FILE" -resize 96x96 icon-96.png
-          convert "$ICON_FILE" -resize 72x72 icon-72.png
-          convert "$ICON_FILE" -resize 48x48 icon-48.png
-          
-          cp icon-512.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          cp icon-192.png app/src/main/res/mipmap-xxhdpi/ic_launcher.png
-          cp icon-144.png app/src/main/res/mipmap-xhdpi/ic_launcher.png
-          cp icon-96.png app/src/main/res/mipmap-hdpi/ic_launcher.png
-          cp icon-72.png app/src/main/res/mipmap-mdpi/ic_launcher.png
-          echo "✅ تم تجهيز الأيقونة"
         fi
-        
-        # ----- معالجة index.html -----
-        if [ ! -f "index.html" ]; then
-          echo "❌ خطأ: index.html غير موجود!"
-          exit 1
-        fi
-        
-        echo "✅ تم العثور على index.html"
-        
-        # استبدال const API = ''; بالـ URL الكامل للسيرفر
-        sed -i "s|const API = '';|const API = 'https://bot-hoster-aewa.onrender.com';|g" index.html
-        
-        # نسخ index.html للـ assets
-        cp index.html app/src/main/assets/index.html
-        
-        # تأكيد إن الاستبدال اشتغل
-        grep -q "const API = 'https://bot-hoster-aewa.onrender.com'" app/src/main/assets/index.html && echo "✅ تم تعديل API URL بنجاح" || echo "⚠️ لم يتم تعديل API URL"
+
+        convert icon-512.png -resize 192x192 app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+        convert icon-512.png -resize 144x144 app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+        convert icon-512.png -resize 96x96 app/src/main/res/mipmap-xhdpi/ic_launcher.png
+        convert icon-512.png -resize 72x72 app/src/main/res/mipmap-hdpi/ic_launcher.png
+        convert icon-512.png -resize 48x48 app/src/main/res/mipmap-mdpi/ic_launcher.png
+        echo "✅ تم تجهيز الأيقونة"
 
     - name: Build APK
       run: |
         gradle wrapper --gradle-version 8.7
         ./gradlew assembleDebug --no-daemon
 
-    - name: Verify APK Signature
+    - name: Verify APK
       run: |
-        echo "=== APK Signing Info ==="
-        $ANDROID_HOME/build-tools/*/apksigner verify --print-certs app/build/outputs/apk/debug/*.apk || true
+        echo "=== APK size ==="
+        ls -lh app/build/outputs/apk/debug/*.apk
+        echo ""
+        echo "=== Assets in APK ==="
+        unzip -l app/build/outputs/apk/debug/*.apk | grep assets || echo "No assets!"
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
