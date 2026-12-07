@@ -1,4 +1,4 @@
-name: Build Android APK from ZIP
+name: Build BlockAds APK
 
 on:
   push:
@@ -24,70 +24,30 @@ jobs:
       with:
         gradle-version: '9.4.1'
 
-    - name: Find and Extract Project ZIP
+    - name: Clone BlockAds Source
       run: |
-        ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-        if [ -z "$ZIP_FILE" ]; then echo "Error: No zip file found!"; exit 1; fi
+        # استنساخ المشروع الأصلي (blobless clone عشان يوفر مساحة ووقت)
+        git clone --filter=blob:limit=1m https://github.com/pass-with-high-score/blockads-android.git source
+        cd source
         
-        echo "Found ZIP file: $ZIP_FILE"
-        unzip -q "$ZIP_FILE" -d extracted_project
-        
-        # البحث عن settings.gradle أو build.gradle في الجذر
-        SETTINGS_FILE=$(find extracted_project -name "settings.gradle*" | head -n 1)
-        
-        if [ -n "$SETTINGS_FILE" ]; then
-            PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-        else
-            BUILD_FILE=$(find extracted_project -name "build.gradle*" | grep -v "/app/" | head -n 1)
-            if [ -z "$BUILD_FILE" ]; then
-                BUILD_FILE=$(find extracted_project -name "build.gradle*" | head -n 1)
-            fi
-            PROJECT_DIR=$(dirname "$BUILD_FILE")
+        # التأكد من وجود ملف gradlew
+        if [ ! -f "gradlew" ]; then
+          echo "Error: gradlew not found!"
+          exit 1
         fi
         
-        echo "ROOT=$PROJECT_DIR" >> $GITHUB_ENV
-        echo "Project root found at: $PROJECT_DIR"
-        
-        # حقن الإعدادات الأساسية لضمان عمل الـ Plugin
-        # إذا كان الملف build.gradle موجود، نضيف الإعدادات
-        if [ ! -f "$PROJECT_DIR/build.gradle" ]; then
-            touch "$PROJECT_DIR/build.gradle"
-        fi
-        
-        # التحقق من وجود com.android.application وإضافته مع الإصدار
-        if ! grep -q "com.android.application" "$PROJECT_DIR/build.gradle"; then
-            echo "Injecting Android plugin config..."
-            cat <<EOT >> "$PROJECT_DIR/build.gradle"
-
-buildscript {
-    repositories {
-        google()
-        mavenCentral()
-    }
-    dependencies {
-        classpath 'com.android.tools.build:gradle:8.7.0'
-    }
-}
-
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
-EOT
-        fi
+        echo "ROOT=$(pwd)" >> $GITHUB_ENV
+        echo "Project cloned at: $(pwd)"
 
     - name: Build APK with Gradle
       run: |
         cd ${{ env.ROOT }}
-        echo "Building from: $(pwd)"
-        # استخدام assembleDebug لبناء النسخة التجريبية
+        # استخدام gradle مباشرة (مش gradlew) عشان نستخدم الإصدار 9.4.1
         gradle assembleDebug
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: App-Debug-APK
+        name: BlockAds-Debug-APK
         path: ${{ env.ROOT }}/**/build/outputs/apk/**/*.apk
         retention-days: 7
