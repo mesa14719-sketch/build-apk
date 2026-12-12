@@ -1,0 +1,60 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.10'
+
+    - name: Install Dependencies
+      run: |
+        sudo apt update
+        sudo apt install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+        pip3 install --upgrade buildozer cython virtualenv
+
+    - name: Extract Zip Files
+      run: |
+        # يفك ضغط أي ملف zip موجود في الجذر وينقل محتوياته للمجلد الرئيسي
+        for f in *.zip; do
+          if [ -f "$f" ]; then
+            echo "Extracting $f..."
+            unzip -o "$f" -d ./
+          fi
+        done
+        # لو الملفات جوّا مجلد، ينقلها للجذر (اختياري حسب هيكل الملف)
+        if [ -d "app" ]; then
+          cp -r app/* ./ 2>/dev/null || true
+        fi
+
+    - name: Build with Buildozer
+      run: |
+        # إنشاء ملف buildozer.spec لو مش موجود
+        if [ ! -f buildozer.spec ]; then
+          buildozer init
+          sed -i 's/^# android.permissions =.*/android.permissions = INTERNET,ACCESS_NETWORK_STATE,WRITE_EXTERNAL_STORAGE,READ_EXTERNAL_STORAGE/' buildozer.spec
+          sed -i 's/^requirements =.*/requirements = python3,kivy,requests,urllib3,chardet,idna,certifi/' buildozer.spec
+          sed -i 's/^title =.*/title = MyApp/' buildozer.spec
+          sed -i 's/^package.name =.*/package.name = myapp/' buildozer.spec
+          sed -i 's/^package.domain =.*/package.domain = com.myapp/' buildozer.spec
+        fi
+        buildozer android debug
+      env:
+        BUILDOZER_WARN_ON_ROOT: 0
+
+    - name: Upload APK
+      uses: actions/upload-artifact@v3
+      with:
+        name: my-app-apk
+        path: bin/*.apk
