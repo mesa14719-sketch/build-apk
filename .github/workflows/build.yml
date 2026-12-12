@@ -11,10 +11,10 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Set up Python
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.10'
 
@@ -26,21 +26,18 @@ jobs:
 
     - name: Extract Zip Files
       run: |
-        # يفك ضغط أي ملف zip موجود في الجذر وينقل محتوياته للمجلد الرئيسي
         for f in *.zip; do
           if [ -f "$f" ]; then
             echo "Extracting $f..."
             unzip -o "$f" -d ./
           fi
         done
-        # لو الملفات جوّا مجلد، ينقلها للجذر (اختياري حسب هيكل الملف)
         if [ -d "app" ]; then
           cp -r app/* ./ 2>/dev/null || true
         fi
 
     - name: Build with Buildozer
       run: |
-        # إنشاء ملف buildozer.spec لو مش موجود
         if [ ! -f buildozer.spec ]; then
           buildozer init
           sed -i 's/^# android.permissions =.*/android.permissions = INTERNET,ACCESS_NETWORK_STATE,WRITE_EXTERNAL_STORAGE,READ_EXTERNAL_STORAGE/' buildozer.spec
@@ -54,7 +51,7 @@ jobs:
         BUILDOZER_WARN_ON_ROOT: 0
 
     - name: Upload APK
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: my-app-apk
         path: bin/*.apk
